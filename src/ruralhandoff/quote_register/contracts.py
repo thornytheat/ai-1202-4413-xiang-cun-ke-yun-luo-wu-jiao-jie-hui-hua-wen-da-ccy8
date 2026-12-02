@@ -28,7 +28,11 @@ class QuoteRegisterBinding:
     retrieval_key: str
 
     def outdated(self, reviewed_hours_observed):
-        return sorted(section for section, expected in self.live_versions.items() if reviewed_hours_observed.get(section) != expected)
+        # Restrictions are re-evaluated against current authorization when a
+        # receipt is read back; they do not by themselves invalidate an answer
+        # that still cites authorised clauses.
+        checked = {section: expected for section, expected in self.live_versions.items() if section != 'restrictions'}
+        return sorted(section for section, expected in checked.items() if reviewed_hours_observed.get(section) != expected)
 
     def describe(self):
         return {'query_editions': self.decision_versions, 'live_editions': self.live_versions,

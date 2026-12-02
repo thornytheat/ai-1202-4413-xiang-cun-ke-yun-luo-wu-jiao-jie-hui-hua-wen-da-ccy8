@@ -62,3 +62,20 @@ class TestDecision(unittest.TestCase):
         for item in documents:
             self.assertEqual(item['signals']['value'], observed[item['identifier']])
             self.assertTrue(item['reason'])
+
+    def test_handoff_excerpt_keeps_next_transfer_prohibition(self):
+        # A handoff procedure cited to the desk must carry the prohibition
+        # that immediately follows it, and the span must map back exactly.
+        result = self.decide()
+        west = next(c for c in self.candidates if c.clause_ref == 'handoff-west')
+        citation = next(c for c in result.details['citations'] if c['identifier'] == 'handoff-west')
+        paragraph = west.entry.original_paragraph
+        self.assertEqual(paragraph[citation['start']:citation['end']], citation['quote'])
+        self.assertIn('随身物品不得随车二次转运。', citation['quote'])
+        self.assertTrue(citation['quote'].index('应保留原始交接编号') < citation['quote'].index('不得随车二次转运'))
+
+    def test_excerpt_does_not_swallow_unrelated_neighbour(self):
+        result = self.decide()
+        north = next(c for c in result.details['citations'] if c['identifier'] == 'handoff-north')
+        self.assertNotIn('代领时请核实', north['quote'])
+

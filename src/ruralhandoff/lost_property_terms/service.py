@@ -8,7 +8,7 @@ from .phrases import compile_rules, rewrite_spans, token_values, tokenize
 
 MODEL = re.compile(r'(?<![a-z0-9])([a-z]{1,8}-[0-9]{1,12}[a-z]?)(?![a-z0-9])')
 EXCLUDE = re.compile(r'-\"([^\"]+)\"')
-REFERENCE_WORDS = ('它', '那个', '其材料', '上一个', '那条', 'that', 'those')
+REFERENCE_WORDS = ('它', '那个', '那件', '这件', '其材料', '上一个', '那条', 'that', 'those')
 
 
 class LostPropertyTermsRewriter:

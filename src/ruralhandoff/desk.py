@@ -100,12 +100,17 @@ class HandoffDesk:
         passenger_case = RouteClearanceDemand.read(inquiry,user)
         base, documents = self.candidates_at(sql,passenger_case,at,wall_time)
         context = ()
+        continuation = None
         reference = inquiry.get('from_request')
         if reference:
             saved = self.receipts.retrieve(sql,user,reference,authority)
             if saved['subject'] != inquiry['subject'] or saved['as_of'] > at:
                 raise Problem('invalid_conversation','prior receipt is not in this decision history',409)
-            context = self.receipts.recheck(sql,saved,user,wall_time,self.catalog,self.policies)['context_terms']
+            authorized = self.policies.covers(sql,user,documents,at)
+            continuation = self.decider.adjudicate(saved, authorized)
+            # Only a confirmed public clue may steer this round; a withheld
+            # leading clause could otherwise point at the wrong handoff.
+            context = continuation.carried if continuation.status == 'public_clue_available' else ()
         words = self.rewrite.prepare(sql,inquiry,at,context)
         eligible = self.policies.apply(sql,documents,words,passenger_case,at)
         reviewed_hours_observed = {'catalog':base,'lexicon':words.edition,'restrictions':eligible.edition}
@@ -113,16 +118,16 @@ class HandoffDesk:
         as_index = {clause_record.clause_ref:clause_record for clause_record in eligible.accepted}
         shortlist = [as_index[item.clause_ref] for item in combined.matches]
         reviewed_hours_observed['observations'], contextual = self.features.at(sql,shortlist,at)
-        offered = self.decide_live(sql, passenger_case, inquiry, authority, reviewed_hours_observed, wall_time, words, combined, shortlist, contextual)
+        offered = self.decide_live(sql, passenger_case, inquiry, authority, reviewed_hours_observed, wall_time, words, combined, shortlist, contextual, continuation)
         proof = QuoteRegisterBinding(reviewed_hours_observed,authority,combined.context_key)
         return self.receipts.write(sql,user,inquiry,signature,words,combined,eligible,offered,proof)
 
-    def decide_live(self, handbook_transaction, passenger_case_demand, passenger_case, live, revisions, now, words, recall, clause_entries, values):
+    def decide_live(self, handbook_transaction, passenger_case_demand, passenger_case, live, revisions, now, words, recall, clause_entries, values, continuation=None):
         when = passenger_case['at']
         citation_events = self.receipts.history(handbook_transaction, passenger_case_demand.actor, passenger_case['subject'], when)
         trial = self.experiments
         control = trial.assignment(handbook_transaction, passenger_case, passenger_case_demand, when, now) if trial else None
-        picked = self.decider.choose(clause_entries,recall.matches,values,words,passenger_case_demand,passenger_case,when,citation_events,control)
+        picked = self.decider.choose(clause_entries,recall.matches,values,words,passenger_case_demand,passenger_case,when,citation_events,control,continuation)
         if trial and picked.lines:
             revisions['experiments'] = live['experiments']
             trial.log_display(handbook_transaction,control,picked.details['routing'],now)

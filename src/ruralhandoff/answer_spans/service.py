@@ -1,6 +1,7 @@
 from math import isfinite
 
 from ..storage import Problem
+from .continuation import adjudicate
 from .contracts import AnswerSpansCandidate, AnswerSpansDecisionInput
 from .selection import explain, plan
 
@@ -9,7 +10,11 @@ class AnswerSpansDeskDecision:
     def __init__(self, settings):
         self.settings = settings
 
-    def choose(self, clause_entries, clause_hits, reviewed_hours_signals, inquiry, passenger_case_demand, passenger_case, at, citation_events, control=None):
+    def adjudicate(self, saved, authorized):
+        """Decide which parts of an earlier receipt this round may carry."""
+        return adjudicate(saved, authorized)
+
+    def choose(self, clause_entries, clause_hits, reviewed_hours_signals, inquiry, passenger_case_demand, passenger_case, at, citation_events, control=None, continuation=None):
         by_identifier = {clause.clause_ref: clause for clause in clause_entries}
         clause_candidates = []
         for match in clause_hits:
@@ -19,7 +24,7 @@ class AnswerSpansDeskDecision:
                 raise Problem('candidate_context_changed', 'inconsistent catalog, retrieval or feature input', 409)
             clause_candidates.append(AnswerSpansCandidate(item, match, reviewed_hours_feature))
         environment = AnswerSpansDecisionInput(inquiry, passenger_case_demand, at, passenger_case['limit'], passenger_case['subject'],
-                                    passenger_case['request_id'], tuple(citation_events), control or {})
+                                    passenger_case['request_id'], tuple(citation_events), control or {}, continuation)
         handoff_citation_selection = plan(tuple(clause_candidates), environment, self.settings)
         self.validate(handoff_citation_selection, by_identifier, environment)
         handoff_citation_selection.details['allocation_notes'] = explain(handoff_citation_selection, clause_candidates, environment)

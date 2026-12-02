@@ -141,12 +141,40 @@ class TestBoundEvidence(unittest.TestCase):
         historic = self.app.search(self.normal['query'] | {'request_id':'history-read'},'staff')
         self.assertNotIn(private_ref,self.portions(historic))
 
-    def test_policy_release_rechecks_followup_before_reusing_context(self):
+    def test_policy_release_keeps_followup_on_public_clues_only(self):
         start = self.app.search(self.normal['query'],'staff')
+        internal = self.normal['catalog']['changes'][1]['identifier']
+        self.assertIn(internal,self.portions(start))
         self.now += 11
         self.app.manage('restrictions',{'expected_generation':1,'effective_at':self.now,'rules':[]})
         next_turn = self.normal['query'] | {'request_id':'followup','from_request':start['request_id'],
                                             'text':'那个', 'at':self.now}
-        with self.assertRaises(Problem) as removed:
-            self.app.search(next_turn,'staff')
-        self.assertEqual(removed.exception.code,'edition_changed')
+        released = self.app.search(next_turn,'staff')
+        self.assertEqual(released['outcome'],'cited')
+        # The old receipt's public clauses still connect the follow-up, while
+        # the withdrawn internal clause stops steering candidates or ranking.
+        self.assertNotIn(internal,self.portions(released))
+        self.assertEqual(released['details']['continuation']['status'],'public_clue_available')
+        self.assertNotIn(internal,released['details']['continuation']['clues'])
+
+    def test_followup_answers_survive_restore_of_withdrawn_internal_clause(self):
+        grant = self.normal['policy']['rules'][0]
+        start = self.app.search(self.normal['query'],'staff')
+        internal = self.normal['catalog']['changes'][1]['identifier']
+        withdrawal = self.now + 1
+        self.app.manage('restrictions',{'expected_generation':1,'effective_at':withdrawal,
+                        'rules':[grant,{'kind':'suspend','selector':'identifier','subject':internal,
+                                        'opens':withdrawal,'closes':withdrawal+100,'reason':'internal_revoked'}]})
+        self.now = withdrawal + 1
+        followup = self.normal['query'] | {'request_id':'followup','from_request':start['request_id'],
+                                           'text':'那件怎么交', 'at':self.now}
+        revoked = self.app.search(followup,'staff')
+        self.assertEqual(revoked['outcome'],'cited')
+        self.assertNotIn(internal,self.portions(revoked))
+        self.app.manage('restrictions',{'expected_generation':2,'effective_at':self.now+1,'rules':[grant]})
+        self.now += 2
+        # The same request retried after authorization returns must not swap
+        # the answer already issued while it was withdrawn.
+        retried = self.app.search(followup,'staff')
+        self.assertEqual(retried, revoked)
+        self.assertNotIn(internal,self.portions(self.app.receipt('staff','followup')))

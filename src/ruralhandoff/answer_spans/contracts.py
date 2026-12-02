@@ -49,3 +49,4 @@ class AnswerSpansDecisionInput:
     as_of_receipt: str
     events: tuple[dict, ...]
     control: dict
+    continuation: object = None
